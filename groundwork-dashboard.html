@@ -1368,6 +1368,38 @@ function renderUnlinked(expenses){
   el.innerHTML='<div onclick="toggleUnlinked()" style="background:rgba(192,122,47,0.12);border:0.5px solid #c07a2f;border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:13px;color:#8a5a1f;cursor:pointer">⚠ '+unl.length+' job cost'+(unl.length>1?'s':'')+' ('+fmt(tot)+') not linked to a job — tap to see</div><div id="unlinked-list" style="display:none;margin-bottom:8px">'+rows+'<a href="groundwork-expenses.html" style="display:block;margin:4px 0 8px;color:var(--green-leaf);font-size:13px">Open Expenses to link them →</a></div>';
 }
 
+var _dism=[],_dismLoaded=false;
+function dismParse(rows){
+  var r=(rows||[]).find(function(x){return x.id==='today_dismissed';});
+  _dism=[];_dismLoaded=true;
+  if(!r)return;
+  try{var d=typeof r.data==='string'?JSON.parse(r.data):r.data;_dism=(d&&d.keys)||[];}catch(e){_dismLoaded=false;}
+}
+async function dismSave(){
+  if(!_dismLoaded){showToast('⚠ Could not save, please refresh');return;}
+  try{
+    var res=await fetch(SB_URL+'/rest/v1/gg_quotes',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({id:'today_dismissed',name:'Today removed items',data:{keys:_dism},updated_at:new Date().toISOString()})});
+    if(!res.ok)showToast('⚠ Could not save');
+  }catch(e){showToast('⚠ Could not save');}
+}
+function dismissToday(enc,hide){
+  var k=decodeURIComponent(enc),i=_dism.indexOf(k);
+  if(hide&&i<0)_dism.push(k);
+  if(!hide&&i>=0)_dism.splice(i,1);
+  dismSave();
+  renderToday(_customers);
+}
+function dismToggle(){window._dismShowAll=!window._dismShowAll;renderToday(_customers);}
+function dismFooter(){
+  var n=window._dismHidden||0;
+  if(!n&&!window._dismShowAll)return;
+  var el=document.getElementById('today-list');if(!el)return;
+  var div=document.createElement('div');
+  div.style.cssText='text-align:center;padding:6px';
+  div.innerHTML='<a href="#" onclick="dismToggle();return false" style="font-size:12px;color:var(--green-leaf)">'+(window._dismShowAll?'Hide removed items':'Show '+n+' removed item'+(n>1?'s':''))+'</a>';
+  el.appendChild(div);
+}
+(function(){var _rt=renderToday;renderToday=function(c){var r=_rt(c);try{dismFooter();}catch(e){}return r;};})();
 function renderToday(customers){
   var el=document.getElementById('today-list');
   if(!el)return;
@@ -1381,7 +1413,7 @@ function renderToday(customers){
     var fu=c.followup_date||'';
     if(!fu){try{var it=typeof c.intake_data==='string'?JSON.parse(c.intake_data):c.intake_data;fu=(it&&it.followup)||'';}catch(e){}}
     if(!fu||fu>today)return;
-    rows.push({sort:fu,html:'<div class="lead-item"><div><div class="lead-name">📞 '+esc(c.name)+'</div><div class="lead-sub">Follow-up'+(c.job?' · '+esc(c.job):'')+(c.phone?' · <a href="tel:'+esc(c.phone)+'" style="color:var(--green-leaf)">'+esc(c.phone)+'</a>':'')+'</div></div>'+tag(daysLate(fu))+'</div>'});
+   rows.push({key:'fu:'+(c.id||c.name)+':'+fu,sort:fu,html:'<div class="lead-item"><div><div class="lead-name">📞 '+esc(c.name)+'</div><div class="lead-sub">Follow-up'+(c.job?' · '+esc(c.job):'')+(c.phone?' · <a href="tel:'+esc(c.phone)+'" style="color:var(--green-leaf)">'+esc(c.phone)+'</a>':'')+'</div></div>'+tag(daysLate(fu))+'</div>'});
   });
   _invoices.forEach(function(r){
     var s=getStatus(r);
@@ -1397,7 +1429,7 @@ function renderToday(customers){
     var mailHref=mob?('mailto:'+(cu.email||'')+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(msg)):('https://mail.google.com/mail/?view=cm&fs=1&to='+encodeURIComponent(cu.email||'')+'&su='+encodeURIComponent(subj)+'&body='+encodeURIComponent(msg));
     var smsHref='sms:'+(cu.phone||'')+'?&body='+encodeURIComponent(msg);
     var btn='display:inline-block;margin:6px 6px 0 0;padding:4px 10px;border:1px solid var(--green-leaf);border-radius:6px;color:var(--green-leaf);font-size:12px;text-decoration:none';
-    rows.push({sort:due,html:'<div class="lead-item"><div><div class="lead-name">🧾 '+esc(cl)+'</div><div class="lead-sub">Invoice '+esc(num)+' · '+fmt(getTotal(r))+'</div><div><a href="'+esc(mailHref)+'"'+(mob?'':' target="_blank" rel="noopener"')+' style="'+btn+'">✉ Email</a><a href="'+esc(smsHref)+'" style="'+btn+'">💬 Text</a></div></div>'+tag(daysLate(due))+'</div>'});
+    rows.push({key:'inv:'+r.id,sort:due,html:'<div class="lead-item"><div><div class="lead-name">🧾 '+esc(cl)+'</div><div class="lead-sub">Invoice '+esc(num)+' · '+fmt(getTotal(r))+'</div><div><a href="'+esc(mailHref)+'"'+(mob?'':' target="_blank" rel="noopener"')+' style="'+btn+'">✉ Email</a><a href="'+esc(smsHref)+'" style="'+btn+'">💬 Text</a></div></div>'+tag(daysLate(due))+'</div>'});
   });
   try{
     jobNotes.forEach(function(j){
@@ -1410,7 +1442,16 @@ function renderToday(customers){
       });
     });
   }catch(e){}
-  rows.sort(function(a,b){return a.sort<b.sort?-1:1;});
+ rows.sort(function(a,b){return a.sort<b.sort?-1:1;});
+  window._dismHidden=0;
+  rows=rows.filter(function(r){if(!r.key)return true;var h=_dism.indexOf(r.key)>=0;if(h)window._dismHidden++;return !h||window._dismShowAll;});
+  rows.forEach(function(r){
+    if(!r.key)return;
+    var h=_dism.indexOf(r.key)>=0;
+    var bs='background:none;border:1px solid #c5d4c0;border-radius:6px;color:#888;font-size:12px;padding:4px 9px;cursor:pointer;white-space:nowrap';
+    var b=h?'<button data-k="'+encodeURIComponent(r.key)+'" onclick="dismissToday(this.dataset.k,false)" style="'+bs+'">↩ Restore</button>':'<button data-k="'+encodeURIComponent(r.key)+'" onclick="dismissToday(this.dataset.k,true)" title="Remove from Today" style="'+bs+'">✕</button>';
+    r.html=r.html.replace(/(<span class="badge[\s\S]*<\/span>)<\/div>$/,'<div style="display:flex;align-items:center;gap:8px">$1'+b+'</div></div>');
+  });
   el.innerHTML=rows.length?rows.map(function(r){return r.html;}).join(''):'<div class="empty-state">Nothing due today 🌿</div>';
 }
 
@@ -1427,7 +1468,7 @@ async function loadAll(){
     _quotes=ggQuotes.filter(r=>r.id&&r.id.startsWith('quote_'));
    _expenses=expenses;
 _customers=customers;
-todoParse(ggQuotes);todoRender();
+todoParse(ggQuotes);todoRender();dismParse(ggQuotes);
 
     const unpaidInv=_invoices.filter(r=>getStatus(r)==='unpaid'||getStatus(r)==='partial');
     const paidInv=_invoices.filter(r=>getStatus(r)==='paid');
