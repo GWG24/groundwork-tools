@@ -1303,6 +1303,21 @@ async function ggDoLogin(){
     oninput="applyPriceOverride()">
   <button onclick="clearPriceOverride()" style="background:none;border:none;font-size:12px;color:#aaa;cursor:pointer;white-space:nowrap">✕ Clear</button>
 </div>
+  <div id="psCard" style="margin:12px 0;padding:12px;border:1px solid #c5d4c0;border-radius:8px;background:#f9fbf8">
+    <div class="toggle-row" style="margin-bottom:0">
+      <div class="toggle-label">Progress payment schedule<small>Deposit, progress payment, final payment. Recommended for jobs over $10,000</small></div>
+      <label class="toggle"><input type="checkbox" id="psOn" onchange="psToggle()"><span class="toggle-slider"></span></label>
+    </div>
+    <div id="psBody" style="display:none;margin-top:10px">
+      <div style="display:flex;gap:10px">
+        <div class="field" style="flex:1"><label>Deposit %</label><input type="number" id="psDep" value="30" min="0" max="100" oninput="psSync()"></div>
+        <div class="field" style="flex:1"><label>Progress %</label><input type="number" id="psProg" value="40" min="0" max="100" oninput="psSync()"></div>
+        <div class="field" style="flex:1"><label>Final %</label><div id="psFin" style="padding:10px 0;font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:600;color:var(--green-bright)">30%</div></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Progress payment is due</label><input type="text" id="psWhen" value="when materials are on site and the main works are underway" oninput="psSync()"></div>
+      <div id="psSummary" style="margin-top:10px;font-size:12px;color:#555;line-height:1.7"></div>
+    </div>
+  </div>
   <div class="deposit-box">
     <span class="dl" id="depositLabel">50% Deposit Required</span>
     <span class="dv" id="sDeposit">$0.00</span>
@@ -2622,6 +2637,72 @@ function fillLastSection() {
   applyPriceOverride = function() { var r = _ap.apply(this, arguments); try { updateSecSummary(); } catch(e) {} return r; };
 })();
 
+var PS_THRESHOLD = 10000, psTouched = false;
+function psTotal() {
+  var o = parseFloat(document.getElementById('priceOverride').value);
+  return (!isNaN(o) && o > 0) ? o : (document._calculatedTotal || 0);
+}
+function psVals() {
+  var dep = parseFloat(document.getElementById('psDep').value) || 0;
+  var prog = parseFloat(document.getElementById('psProg').value) || 0;
+  return { dep: dep, prog: prog, fin: Math.round((100 - dep - prog) * 100) / 100 };
+}
+function psAmts(total) {
+  var v = psVals();
+  var d = Math.round(total * v.dep) / 100, p = Math.round(total * v.prog) / 100;
+  return { dep: d, prog: p, fin: Math.round((total - d - p) * 100) / 100 };
+}
+function psRender() {
+  var on = document.getElementById('psOn').checked;
+  document.getElementById('psBody').style.display = on ? 'block' : 'none';
+  var v = psVals();
+  var finEl = document.getElementById('psFin');
+  finEl.textContent = v.fin + '%';
+  finEl.style.color = v.fin < 0 ? '#c0392b' : '';
+  if (!on) return;
+  var a = psAmts(psTotal());
+  document.getElementById('psSummary').innerHTML =
+    '<b>Deposit</b> (' + v.dep + '%): ' + fmt(a.dep) + '<br>' +
+    '<b>Progress</b> (' + v.prog + '%): ' + fmt(a.prog) + '<br>' +
+    '<b>Final</b> (' + v.fin + '%): ' + fmt(a.fin);
+}
+function psSync() {
+  if (document.getElementById('psOn').checked) document.getElementById('depositPct').value = document.getElementById('psDep').value;
+  psTouched = true;
+  recalc();
+}
+function psToggle() {
+  psTouched = true;
+  if (document.getElementById('psOn').checked) document.getElementById('depositPct').value = document.getElementById('psDep').value;
+  recalc();
+}
+function psAuto() {
+  if (psTouched || document.getElementById('psOn').checked) return;
+  if (psTotal() >= PS_THRESHOLD) {
+    document.getElementById('psOn').checked = true;
+    document.getElementById('psDep').value = 30;
+    document.getElementById('psProg').value = 40;
+    document.getElementById('depositPct').value = 30;
+    recalc();
+  }
+}
+function psGet() {
+  return { on: document.getElementById('psOn').checked, dep: document.getElementById('psDep').value, prog: document.getElementById('psProg').value, when: document.getElementById('psWhen').value };
+}
+function psLoad(p) {
+  psTouched = true;
+  document.getElementById('psOn').checked = !!(p && p.on);
+  document.getElementById('psDep').value = (p && p.dep !== undefined && p.dep !== '') ? p.dep : 30;
+  document.getElementById('psProg').value = (p && p.prog !== undefined && p.prog !== '') ? p.prog : 40;
+  document.getElementById('psWhen').value = (p && p.when) ? p.when : 'when materials are on site and the main works are underway';
+  psRender();
+}
+(function() {
+  var _rc2 = recalc;
+  recalc = function() { var r = _rc2.apply(this, arguments); try { psAuto(); psRender(); } catch(e) {} return r; };
+  var _ap2 = applyPriceOverride;
+  applyPriceOverride = function() { var r = _ap2.apply(this, arguments); try { psAuto(); psRender(); } catch(e) {} return r; };
+})();
 function getQuoteData() {
   return {
     clientName: document.getElementById('clientName').value,
@@ -2638,7 +2719,7 @@ function getQuoteData() {
 markup: document.getElementById('markupToggle').checked,
 priceOverride: parseFloat(document.getElementById('priceOverride').value) || null,   
     itemise: document.getElementById('itemiseToggle').checked,
-    scopeLines: scopeLines, exclusions: exclusions, materials: materials, quoteSections: quoteSections,
+    scopeLines: scopeLines, exclusions: exclusions, materials: materials, quoteSections: quoteSections, paySchedule: psGet(),
     calcState: saveCalcInputs(),
     allResults: allResults
   };
@@ -2660,7 +2741,7 @@ function loadQuoteData(d) {
   document.getElementById('itemiseToggle').checked = d.itemise || false;
   document.getElementById('priceOverride').value = d.priceOverride || '';
   scopeLines = d.scopeLines || []; exclusions = d.exclusions || []; materials = d.materials || [];
-  quoteSections = d.quoteSections || []; renderSections();
+  quoteSections = d.quoteSections || []; renderSections(); psLoad(d.paySchedule);
   renderScope(); renderExclusions(); renderMats(); recalc();
   if (d.priceOverride) { applyPriceOverride(); } else { clearPriceOverride(); }
   // Restore calculator state if saved
@@ -2851,12 +2932,26 @@ doc.text('GROUNDWORK GARDENS  ·  ABN 28 594 108 955  ·  GROUNDWORKGARDENS.EMAI
     doc.setFontSize(14); doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.text(fmt(total), pw-margin-2, y+7, {align:'right'}); y+=16;
 
     // Deposit
-    if (depositPct > 0) {
+    if (depositPct > 0 && !(document.getElementById('psOn') && document.getElementById('psOn').checked)) {
       if (y > 260) { doc.addPage(); y = 15; }
       doc.setDrawColor(74,124,63); doc.setLineWidth(0.4); doc.setFillColor(240,247,238);
       doc.roundedRect(margin, y, cw, 10, 1, 1, 'FD');
       doc.setFontSize(9); doc.setTextColor(45,90,36); doc.setFont('helvetica','normal'); doc.text(depositPct+'% deposit required to confirm booking', margin+4, y+6.5);
       doc.setFont('helvetica','bold'); doc.text(fmt(deposit), pw-margin-4, y+6.5, {align:'right'}); y+=16;
+    }
+
+   // Payment schedule
+    if (document.getElementById('psOn') && document.getElementById('psOn').checked) {
+      var pv = psVals(), pa = psAmts(total);
+      var pwhen = (document.getElementById('psWhen').value || '').trim() || 'during the works';
+      if (y > 215) { doc.addPage(); y = 15; }
+      doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(45,90,36);
+      doc.text('PAYMENT SCHEDULE', margin, y); y += 3;
+      doc.autoTable({ startY: y, head:[[{content:'STAGE',styles:{halign:'left'}},{content:'WHEN DUE',styles:{halign:'left'}},{content:'%',styles:{halign:'right'}},{content:'AMOUNT (INC GST)',styles:{halign:'right'}}]], body:[['Deposit','On acceptance, to confirm your booking',pv.dep+'%',fmt(pa.dep)],['Progress payment',pwhen.charAt(0).toUpperCase()+pwhen.slice(1),pv.prog+'%',fmt(pa.prog)],['Final payment','On completion, after a walkthrough',pv.fin+'%',fmt(pa.fin)]], theme:'plain', headStyles:{fillColor:[61,107,52],textColor:[255,255,255],fontSize:8,fontStyle:'bold',cellPadding:3}, bodyStyles:{fontSize:9,cellPadding:3,textColor:[50,50,50]}, columnStyles:{0:{cellWidth:cw*0.2,fontStyle:'bold'},1:{cellWidth:cw*0.46},2:{cellWidth:cw*0.1,halign:'right'},3:{cellWidth:cw*0.24,halign:'right',fontStyle:'bold'}}, margin:{left:margin,right:margin}, alternateRowStyles:{fillColor:[247,251,246]} });
+      y = doc.lastAutoTable.finalY + 3;
+      doc.setFont('helvetica','italic'); doc.setFontSize(7.5); doc.setTextColor(110,110,110);
+      doc.text('These payment stages are part of this quote. Each stage is invoiced when it is reached.', margin, y + 2);
+      y += 10;
     }
 
    // Accept Quote button/link
