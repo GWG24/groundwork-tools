@@ -2649,7 +2649,7 @@ function psVals() {
 }
 function psAmts(total) {
   var v = psVals();
-  var d = Math.round(total * v.dep) / 100, p = Math.round(total * v.prog) / 100;
+  var d = Math.round(total * v.dep / 100 / 100) * 100, p = Math.round(total * v.prog / 100 / 100) * 100;
   return { dep: d, prog: p, fin: Math.round((total - d - p) * 100) / 100 };
 }
 function psRender() {
@@ -2661,6 +2661,7 @@ function psRender() {
   finEl.style.color = v.fin < 0 ? '#c0392b' : '';
   if (!on) return;
   var a = psAmts(psTotal());
+  document.getElementById('sDeposit').textContent = fmt(a.dep);
   document.getElementById('psSummary').innerHTML =
     '<b>Deposit</b> (' + v.dep + '%): ' + fmt(a.dep) + '<br>' +
     '<b>Progress</b> (' + v.prog + '%): ' + fmt(a.prog) + '<br>' +
@@ -2961,7 +2962,7 @@ doc.text('GROUNDWORK GARDENS  ·  ABN 28 594 108 955  ·  GROUNDWORKGARDENS.EMAI
     var totalRaw = Math.round(total * 100) / 100;
     var issDate = document.getElementById('issueDate').value || '';
     var valDate = document.getElementById('validDate').value || '';
-var depositRaw = Math.round(total * depositPct / 100 * 100) / 100;
+var depositRaw = (document.getElementById('psOn') && document.getElementById('psOn').checked) ? psAmts(total).dep : Math.round(total * depositPct / 100 * 100) / 100;
 var acceptUrl = 'https://www.groundworkgardens.com.au/accept-your-quote/?quote=' + encodeURIComponent(quoteNum) + '&client=' + encodedClient + '&job=' + encodedJob + '&amount=' + totalRaw + '&deposit=' + depositRaw + '&date=' + issDate + '&valid=' + valDate;    doc.setFillColor(61,107,52);
     doc.roundedRect(margin, y, cw, 14, 2, 2, 'F');
     doc.setFontSize(11); doc.setFont('helvetica','normal'); doc.setTextColor(255,255,255);
