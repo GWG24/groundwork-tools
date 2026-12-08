@@ -708,6 +708,8 @@ async function deleteContact(id){
 }
 
 loadContacts();
+var _openId = new URLSearchParams(location.search).get('open');
+if (_openId) { var _ot = setInterval(function() { var f = contacts.find(function(x) { return String(x.id) === _openId; }); if (f) { clearInterval(_ot); openDetail(f.id); } }, 300); setTimeout(function() { clearInterval(_ot); }, 8000); }
 if (new URLSearchParams(location.search).get('quick') === '1') {
   openAdd();
   setTimeout(function() { document.getElementById('f-name').focus(); }, 300);
