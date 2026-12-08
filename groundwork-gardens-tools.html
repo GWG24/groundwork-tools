@@ -2839,6 +2839,8 @@ async function sharePDF(doc, filename) {
     var deposit = total * depositPct / 100;
     var showItemised = document.getElementById('itemiseToggle').checked;
     var secs = quoteSections.filter(function(s) { return (s.name||'').trim() || parseFloat(s.price); });
+    var adjAmt = 0;
+    if (!secs.length && !isNaN(priceOverrideVal) && priceOverrideVal > 0) { var calcSub = subtotal; subtotal = Math.round(total / 1.1 * 100) / 100; gst = Math.round((total - subtotal) * 100) / 100; adjAmt = subtotal - calcSub; }
     if (secs.length) {
       var secSum = secs.reduce(function(a,s) { return a + (parseFloat(s.price)||0); }, 0);
       var secNeed = sectionsNeeded();
@@ -2920,6 +2922,7 @@ doc.text('GROUNDWORK GARDENS  ·  ABN 28 594 108 955  ·  GROUNDWORKGARDENS.EMAI
         if (markup > 0) tableBody.push(['Materials handling & sourcing (15%)','1',fmt(markup),'',fmt(markup)]);
       }
     } else { tableBody.push([jobTitle,'1','','',fmt(subtotal)]); }
+    if (showItemised && Math.abs(adjAmt) >= 0.01) { tableBody.push(['Price adjustment','1','','',(adjAmt<0?'-':'')+fmt(Math.abs(adjAmt))]); }
     if (secs.length) { tableBody = []; secs.forEach(function(s) { var p = parseFloat(s.price)||0; tableBody.push([s.name||'Section','1',fmt(p),'',fmt(p)]); }); }
     doc.autoTable({ startY: y, head:[[{content:'DESCRIPTION',styles:{halign:'left'}},{content:'QTY',styles:{halign:'center'}},{content:'UNIT PRICE',styles:{halign:'right'}},{content:'GST',styles:{halign:'right'}},{content:'TOTAL',styles:{halign:'right'}}]], body: tableBody, theme:'plain', headStyles:{fillColor:[30,30,30],textColor:[255,255,255],fontSize:8,fontStyle:'bold',cellPadding:3}, bodyStyles:{fontSize:9,cellPadding:3,textColor:[50,50,50]}, columnStyles:{0:{cellWidth:cw*0.42},1:{cellWidth:cw*0.1,halign:'center'},2:{cellWidth:cw*0.18,halign:'right'},3:{cellWidth:cw*0.1,halign:'right'},4:{cellWidth:cw*0.2,halign:'right',fontStyle:'bold'}}, margin:{left:margin,right:margin}, alternateRowStyles:{fillColor:[252,252,252]} });
     y = doc.lastAutoTable.finalY + 8;
